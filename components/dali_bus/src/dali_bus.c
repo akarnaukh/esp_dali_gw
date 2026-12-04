@@ -525,7 +525,7 @@ esp_err_t dali_bus_init(const dali_bus_config_t *cfg)
         .invert_rx = s_cfg.invert_rx,
     };
     /* 0 = auto: the C6's RMT channels hold 48 symbols, not the 64 the driver would assume. */
-    const dali_master_rmt_config_t rmt_cfg = {.mem_block_symbols = 0};
+    const dali_master_rmt_config_t rmt_cfg = {.mem_block_symbols = 64};
 
     esp_err_t err = dali_new_master_rmt(&master_cfg, &rmt_cfg, &s_ctx.master);
     if (err != ESP_OK) {
@@ -655,4 +655,14 @@ esp_err_t dali_bus_set_gear_name(uint8_t addr, const char *name)
     registry_unlock();
     bus_notify_gear(addr);
     return ESP_OK;
+}
+
+esp_err_t dali_bus_get_diagnostics(dali_bus_diagnostics_t *diag)
+{
+    ESP_RETURN_ON_FALSE(diag != NULL, ESP_ERR_INVALID_ARG, TAG, "bad arg");
+    if (s_ctx.master == NULL) {
+        memset(diag, 0, sizeof(*diag));
+        return ESP_ERR_INVALID_STATE;
+    }
+    return dali_master_get_diagnostics(s_ctx.master, (dali_diagnostics_t *)diag);
 }

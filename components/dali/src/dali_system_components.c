@@ -133,7 +133,7 @@ struct dali_master_t {
     rmt_encoder_handle_t tx_encoder;
     QueueHandle_t rx_queue;
     rmt_receive_config_t rx_cfg;
-    rmt_symbol_word_t rx_raw[32]; /* static DMA buffer — must not be on stack */
+    rmt_symbol_word_t rx_raw[64]; /* static DMA buffer — must not be on stack */
 
     /* TX symbol pointers — set once during init based on polarity config. */
     const rmt_symbol_word_t *symbol_one;
@@ -157,6 +157,14 @@ struct dali_master_t {
     volatile bool listen_pending; /* a listener receive is in flight; read from the ISR */
     volatile bool listen_quit;
     volatile int64_t last_activity_us;
+
+        /* Diagnostics */
+    volatile uint32_t diag_rx_events_total;
+    volatile uint32_t diag_rx_decoded_ok;
+    volatile uint32_t diag_rx_decoded_no_start;
+    volatile uint32_t diag_rx_decoded_truncated;
+    volatile uint32_t diag_rx_decoded_bad_length;
+    volatile uint32_t diag_rx_garbled;
 };
 
 /* -------------------------------------------------------------------------
@@ -177,9 +185,9 @@ static const rmt_symbol_word_t s_sym_zero_normal = {
     .duration1 = DALI_US_TO_RMT_TICKS(DALI_TE_US),
 };
 static const rmt_symbol_word_t s_sym_stop_normal = {
-    .level0 = 0,
+    .level0 = 1,
     .duration0 = DALI_US_TO_RMT_TICKS(DALI_TE_US) * 2,
-    .level1 = 0,
+    .level1 = 1,
     .duration1 = DALI_US_TO_RMT_TICKS(DALI_TE_US) * 2,
 };
 
@@ -249,6 +257,8 @@ static bool IRAM_ATTR dali_rx_done_cb(rmt_channel_handle_t channel,
     struct dali_master_t *dev = (struct dali_master_t *)user_data;
     BaseType_t hp_woken = pdFALSE;
     (void)channel;
+
+    dev->diag_rx_events_total++;
 
     if (dev->listen_pending) {
         /* Only the symbol count travels: the symbols stay in listen_raw, which nothing re-arms
@@ -548,6 +558,9 @@ esp_err_t dali_new_master_rmt(const dali_master_config_t *config,
     dev->rx_queue = xQueueCreate(1, sizeof(rmt_rx_done_event_data_t));
     ESP_GOTO_ON_FALSE(dev->rx_queue != NULL, ESP_ERR_NO_MEM, err, TAG, "Failed to create RX queue");
 
+    // Force pull-up on RX GPIO for ESP32-S3 stability with Pico-DALI2
+    gpio_set_pull_mode((gpio_num_t)config->rx_gpio, GPIO_PULLUP_ONLY);
+
     rmt_rx_event_callbacks_t rx_cbs = {
         .on_recv_done = dali_rx_done_cb,
     };
@@ -750,6 +763,18 @@ esp_err_t dali_master_do_raw_transaction(dali_master_handle_t handle, const uint
         uint8_t bit_count = 0;
         dali_decode_status_t dec =
             dali_frame_decode(rx_data.received_symbols, rx_data.num_symbols, &frame, &bit_count);
+        
+            /* Update diagnostics */
+        if (dec == DALI_DECODE_OK) {
+            dev->diag_rx_decoded_ok++;
+        } else if (dec == DALI_DECODE_NO_START) {
+            dev->diag_rx_decoded_no_start++;
+        } else if (dec == DALI_DECODE_TRUNCATED) {
+            dev->diag_rx_decoded_truncated++;
+        } else if (dec == DALI_DECODE_BAD_LENGTH) {
+            dev->diag_rx_decoded_bad_length++;
+        }
+
         /* Only an 8-bit frame is a reply; 16/24 bits is the echo of what we just sent. */
         if (dec == DALI_DECODE_OK && bit_count == 8) {
             *result = (int)frame;
@@ -834,4 +859,19 @@ esp_err_t dali_master_do_transaction(dali_master_handle_t handle,
     const uint8_t tx_buf[2] = {addr_byte, command};
     return dali_master_do_raw_transaction(handle, tx_buf, sizeof(tx_buf), config->send_twice,
                                           config->tx_timeout_ms, result);
+}
+
+esp_err_t dali_master_get_diagnostics(dali_master_handle_t handle, dali_diagnostics_t *diag)
+{
+    ESP_RETURN_ON_FALSE(handle != NULL && diag != NULL, ESP_ERR_INVALID_ARG, TAG, "invalid arg");
+    struct dali_master_t *dev = handle;
+    
+    diag->rx_events_total = dev->diag_rx_events_total;
+    diag->rx_decoded_ok = dev->diag_rx_decoded_ok;
+    diag->rx_decoded_no_start = dev->diag_rx_decoded_no_start;
+    diag->rx_decoded_truncated = dev->diag_rx_decoded_truncated;
+    diag->rx_decoded_bad_length = dev->diag_rx_decoded_bad_length;
+    diag->rx_garbled = dev->diag_rx_garbled;
+    
+    return ESP_OK;
 }

@@ -18,6 +18,7 @@
 #include "http_sse.h"
 #include "http_util.h"
 #include "webui.h"
+#include "dali_bus.h"
 
 static const char *TAG = "http";
 
@@ -192,6 +193,37 @@ static esp_err_t authed(httpd_req_t *req)
     return ((const route_handler_t *)req->user_ctx)->fn(req);
 }
 
+static esp_err_t http_get_dali_diagnostics(httpd_req_t *req)
+{
+    dali_bus_diagnostics_t diag;
+    esp_err_t err = dali_bus_get_diagnostics(&diag);
+    if (err != ESP_OK) {
+        const char *err_msg = "{\"error\": \"DALI bus not initialized\"}";
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_send(req, err_msg, HTTPD_RESP_USE_STRLEN);
+    }
+
+    char buf[512];
+    snprintf(buf, sizeof(buf),
+        "{"
+        "\"rx_events_total\": %lu,"
+        "\"rx_decoded_ok\": %lu,"
+        "\"rx_decoded_no_start\": %lu,"
+        "\"rx_decoded_truncated\": %lu,"
+        "\"rx_decoded_bad_length\": %lu,"
+        "\"rx_garbled\": %lu"
+        "}",
+        (unsigned long)diag.rx_events_total,
+        (unsigned long)diag.rx_decoded_ok,
+        (unsigned long)diag.rx_decoded_no_start,
+        (unsigned long)diag.rx_decoded_truncated,
+        (unsigned long)diag.rx_decoded_bad_length,
+        (unsigned long)diag.rx_garbled);
+
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+}
+
 esp_err_t http_iface_init(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
@@ -330,6 +362,12 @@ esp_err_t http_iface_init(void)
          .method = HTTP_GET,
          .handler = authed,
          .user_ctx = (void *)&ctx_http_route_gear_get},
+         {
+        .uri = "/api/dali/diagnostics",
+        .method = HTTP_GET,
+        .handler = http_get_dali_diagnostics,
+        .user_ctx = NULL,
+        },
         {.uri = "/*", .method = HTTP_GET, .handler = authed, .user_ctx = (void *)&ctx_static_get},
     };
     _Static_assert(sizeof(routes) / sizeof(routes[0]) <= HTTP_MAX_HANDLERS,

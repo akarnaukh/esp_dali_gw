@@ -1,11 +1,17 @@
+# This file was generated using idf.py save-defconfig or menuconfig [D] key. It can be edited manually.
+# Espressif IoT Development Framework (ESP-IDF) 6.0.2 Project Minimal Configuration
+#
+# default:
 CONFIG_IDF_TARGET="esp32s3"
-
-# The S3-Pico carries 16 MB, so the OTA slots do not have to be squeezed into 4 MB.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions-16mb.csv"
-
-# Console on the native USB-serial-JTAG, as on the C6-Pico: the board exposes only USB-C.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_COMPILER_STACK_CHECK_MODE_NORM=y
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
-
-# 2 MB of octal PSRAM on GPIO33-37. Nothing needs it today, and enabling it would reserve those
-# pins and slow the boot; left off deliberately rather than by omission.
+CONFIG_LOG_DEFAULT_LEVEL_DEBUG=y
+CONFIG_LOG_MAXIMUM_LEVEL_VERBOSE=y
+CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_LWIP_DHCP_GET_NTP_SRV=y

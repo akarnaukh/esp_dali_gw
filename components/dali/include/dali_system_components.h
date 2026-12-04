@@ -238,6 +238,23 @@ esp_err_t dali_master_do_raw_transaction(dali_master_handle_t handle, const uint
                                          size_t tx_len, bool send_twice, int tx_timeout_ms,
                                          int *result);
 
+                                         /**
+ * @brief DALI driver diagnostic counters.
+ */
+typedef struct {
+    uint32_t rx_events_total;
+    uint32_t rx_decoded_ok;
+    uint32_t rx_decoded_no_start;
+    uint32_t rx_decoded_truncated;
+    uint32_t rx_decoded_bad_length;
+    uint32_t rx_garbled;
+} dali_diagnostics_t;
+
+/**
+ * @brief Get diagnostic counters from the DALI master.
+ */
+esp_err_t dali_master_get_diagnostics(dali_master_handle_t handle, dali_diagnostics_t *diag);
+
 #ifdef __cplusplus
 }
 #endif

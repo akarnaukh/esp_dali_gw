@@ -97,6 +97,17 @@ bool dali_bus_indirect_name_valid(const char *name);
 /** @brief Resolve a query name ("actual_level") to its opcode. @retval -1 unknown name. */
 int16_t dali_bus_query_opcode(const char *name);
 
+typedef struct {
+    uint32_t rx_events_total;
+    uint32_t rx_decoded_ok;
+    uint32_t rx_decoded_no_start;
+    uint32_t rx_decoded_truncated;
+    uint32_t rx_decoded_bad_length;
+    uint32_t rx_garbled;
+} dali_bus_diagnostics_t;
+
+esp_err_t dali_bus_get_diagnostics(dali_bus_diagnostics_t *diag);
+
 #ifdef __cplusplus
 }
 #endif
